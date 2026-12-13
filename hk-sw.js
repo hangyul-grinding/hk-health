@@ -4,7 +4,7 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
-    for (const c of cs) { if ('focus' in c) return c.focus(); }
+    for (const c of cs) { if ('focus' in c && c.url.startsWith(self.registration.scope)) return c.focus(); }  // 12/13 같은 주소의 한결ERP·GO 창은 건드리지 않음
     return self.clients.openWindow('./');
   }));
 });
