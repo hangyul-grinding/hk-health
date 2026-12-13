@@ -862,7 +862,7 @@ function promptEat(memo){return `너는 한국 음식 영양 계산 도우미야
 - 한국 배달 음식 1인분 보통 양 기준. 모르면 비슷한 음식으로 추정.
 사용자 메모: ${memo||'없음'}
 JSON만 답해: {"items":[{"n":"음식 이름(양)","k":숫자,"p":숫자,"c":숫자,"f":숫자}],"note":"무엇을 보고 어떻게 추정했는지 한 줄"}`;}
-function promptMenu(memo,sum){return `사진은 배달앱(쿠팡이츠 등) 가게 메뉴 화면이야. 사용자: 34세 남자, 174cm·81kg, 하루 12시간 서서 하는 육체노동, 허리가 가끔 아픔. 저녁은 밤 9시 반쯤 먹고 0시 반에 자.
+function promptMenu(memo,sum){return `사진은 배달앱(쿠팡이츠 등) 가게 메뉴 화면이야. 사용자: 34세 남자, 174cm·${weightNow()}kg, 하루 12시간 서서 하는 육체노동, 허리가 가끔 아픔. 저녁은 밤 9시 반쯤 먹고 0시 반에 자.
 아래 오늘 기록과 목표를 보고, 사진에 보이는 메뉴 중에서만 저녁으로 좋은 것 최대 3개(good)와 피할 것 최대 3개(bad)를 골라.
 기준: 남은 단백질을 채우고, 탄수화물·칼로리가 넘지 않게, 튀김·지방 많은 것·너무 짠 국물은 낮게. 각 메뉴 1인분 대략 영양값, 이유 짧게, 먹는 방법 팁(예: 밥 반 공기만).
 ${sum}
@@ -880,7 +880,8 @@ ${promptMenu(memo,sum).split('\n').slice(0,3).join('\n')}
 ${sum}
 사용자 메모: ${memo||'없음'}
 JSON만 답해.
-(A)면: {"type":"eat","items":[{"n":"음식 이름(양)","k":숫자,"p":숫자,"c":숫자,"f":숫자}],"note":"무엇을 보고 어떻게 추정했는지 한 줄"}
+(A)면 추가로: 오늘 먹은 것 + 이 음식을 합친 뒤 목표까지 남은 양(칼로리·단백질·탄수)을 보고, 이 식사에 곁들이거나 다음 끼니에 먹으면 좋은 것 2~3개(add, 편의점·식당에서 쉽게 구하는 것, 양 포함)와 이 식사에 같이 먹지 말 것·줄일 것 2개(skip, 예: 공기밥 반만, 음료수)를 골라. why는 12자 안쪽으로 짧게.
+(A)면: {"type":"eat","items":[{"n":"음식 이름(양)","k":숫자,"p":숫자,"c":숫자,"f":숫자}],"note":"무엇을 보고 어떻게 추정했는지 한 줄","add":[{"n":"음식(양)","k":숫자,"p":숫자,"why":"짧게"}],"skip":[{"n":"음식","why":"짧게"}]}
 (B)면: {"type":"menu","good":[{"n":"메뉴","k":숫자,"p":숫자,"c":숫자,"f":숫자,"why":"짧게"}],"bad":[{"n":"메뉴","k":숫자,"p":숫자,"c":숫자,"f":숫자,"why":"짧게"}],"tip":"한 줄"}`;}
 async function runPhoto(){
   fPh.memo=($('#phMemo')||{}).value||'';
@@ -908,6 +909,7 @@ function photoCard(meal){
      ${(()=>{const T=targets(),s=foodSum(today()),a=s.k+t.k,L=[['칼로리',a,T.kcal,'kcal'],['단백질',s.p+t.p,T.p,'g'],['탄수',s.c+t.c,T.c,'g']];
        return `<div style="background:var(--soft);border-radius:12px;padding:10px;margin-top:8px"><b>이거 먹으면 오늘</b>${L.map(([n,v,g,u])=>`<div class="row" style="margin-top:4px"><span>${n}</span><span class="sp"></span><b style="color:${n!=='단백질'&&v>g*1.05?'#dc2626':'inherit'}">${Math.round(v)}</b>/${g}${u} (${Math.round(100*v/g)}%)</div>`).join('')}
        <div class="mut" style="margin-top:4px">${a>T.kcal*1.05?'⚠️ 목표를 '+Math.round(a-T.kcal)+'kcal 넘어요 — 밥·면을 조금 남기면 좋아요':'남는 칼로리 '+Math.round(T.kcal-a)+'kcal'}</div></div>`;})()}
+     ${(R.add||[]).length||(R.skip||[]).length?`<div style="margin-top:8px">${(R.add||[]).map(x=>`<div class="fitem rec"><span class="n">👍 <b>${esc(x.n)}</b> <small>${Math.round(+x.k||0)}kcal · 단 ${r1(x.p)}g</small><br><small>${esc(x.why||'')}</small></span></div>`).join('')}${(R.skip||[]).map(x=>`<div class="fitem nrec"><span class="n">👎 <b>${esc(x.n)}</b><br><small>${esc(x.why||'')}</small></span></div>`).join('')}</div>`:''}
      <div class="mut" style="margin-top:8px;text-align:center">아직 기록 안 됐어요 · 먹은 뒤에 눌러요 (앱 꺼도 남아 있어요)</div>
      <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><button class="big go" data-a="phSave">✅ 먹었어요 · ${meal}에 기록</button><button class="big" data-a="phClear">✕ 안 먹음</button></div></div>`;
   }else if(R){
@@ -937,7 +939,7 @@ function foodSummaryText(k){
   const by=MEALS.map(m=>{const L=(d.food||[]).filter(x=>x.m===m);return L.length?m+': '+L.map(x=>x.n+((x.q||1)!==1?' ×'+x.q:'')).join(', '):'';}).filter(Boolean);
   return `[건강관리 ${k}]\n`+(by.join('\n')||'아직 안 먹음')+(d.energy?`\n에너지드링크 ${d.energy}캔`:'')+
    `\n합계 ${Math.round(s.k)}kcal · 단 ${Math.round(s.p)}g · 탄 ${Math.round(s.c)}g · 지 ${Math.round(s.f)}g`+
-   `\n목표 ${T.kcal}kcal · 단 ${T.p}g · 탄 ${T.c}g · 지 ${T.f}g (${({keep:'유지',cut:'감량',bulk:'증량'})[fset().goal]})`+
+   `\n목표 ${T.kcal}kcal · 단 ${T.p}g · 탄 ${T.c}g · 지 ${T.f}g (${T.reached?'목표 도달·유지':({keep:'유지',cut:'다이어트 중 '+T.gw+'kg 목표',bulk:'증량'})[T.mode]})`+
    `\n피로 ${d.fatigue??'-'} · 허리 ${d.pain??'-'} · 물 ${d.water||0}컵`;
 }
 function importCodes(txt){
