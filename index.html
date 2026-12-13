@@ -882,7 +882,7 @@ function photoCard(meal){
    <div class="grid" style="grid-template-columns:repeat(4,1fr)">${MEALS.map(m=>`<button class="sm ${m===meal?'sel':''}" data-a="fmeal" data-v="${m}">${m}</button>`).join('')}</div>
    <div class="mut" style="margin:6px 0">음식 사진·포장지·주문내역 → 계산해서 기록<br>배달앱 <b>메뉴판</b> 캡쳐 → 👍 먹을 것 / 👎 피할 것 골라줘요</div>
    ${gkey()?'':'<div class="card badbox" style="margin:8px 0"><b>🔑 처음 한 번: 제미나이 열쇠 넣기</b>'+keyCard()+'</div>'}
-   <label style="display:block"><span class="big" style="display:block;text-align:center;background:var(--soft);border-radius:12px">📷 사진 찍기 / 고르기${P.imgs.length?' ('+P.imgs.length+'장)':''}</span><input type="file" id="phFile" accept="image/*" multiple hidden></label>
+   <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label style="display:block"><span class="big" style="display:block;text-align:center;background:var(--soft);border-radius:12px">📷 바로 찍기</span><input type="file" id="phCam" accept="image/*" capture="environment" hidden></label><label style="display:block"><span class="big" style="display:block;text-align:center;background:var(--soft);border-radius:12px">🖼 앨범에서</span><input type="file" id="phFile" accept="image/*" multiple hidden></label></div>${P.imgs.length?'<div class="mut" style="text-align:center;margin-top:4px">사진 '+P.imgs.length+'장 넣음 (최대 4장)</div>':''}
    ${P.imgs.length?`<div class="row" style="margin-top:8px">${P.imgs.map(d=>`<img src="${d}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join('')}<button class="sm" data-a="phClear">✕ 사진 지우기</button></div>`:''}
    <input class="tx" id="phMemo" style="margin-top:8px" placeholder="메모: 사진 없이 '제육 정식, 밥 반' 처럼 적어도 돼요" value="${esc(P.memo)}">
    <button class="big ${P.busy?'':'go'}" data-a="phRun" ${P.busy?'disabled':''}>${P.busy?'⏳ 분석 중… (보통 5~15초)':'🔍 분석하기'}</button>
@@ -1016,7 +1016,7 @@ document.addEventListener('change',e=>{
     if(map[0]==='interval'&&S.active&&!S.active.pending){S.active.next=Math.max(Date.now(),S.active.next-oldI+I());} // 바꾸면 바로 반영
     save();renderTimer();
   }
-  if(t.id==='phFile'&&t.files.length){
+  if((t.id==='phFile'||t.id==='phCam')&&t.files.length){
     fPh.memo=($('#phMemo')||{}).value||'';
     Promise.all([...t.files].slice(0,4).map(shrink)).then(a=>{fPh.imgs=fPh.imgs.concat(a).slice(-4);fPh.res=null;fPh.err='';renderFood();})
       .catch(err=>{fPh.err='❌ '+err.message;renderFood();});
