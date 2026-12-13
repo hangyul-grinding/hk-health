@@ -826,6 +826,10 @@ function renderFood(){
 const GM_ORDER=['gemini-3.5-flash','gemini-flash-latest','gemini-3.5-flash-lite','gemini-flash-lite-latest'];
 const gkey=()=>{try{return localStorage.getItem('hk_gkey')||'';}catch(e){return '';}};
 let fPh={mode:'eat',imgs:[],busy:false,res:null,err:'',memo:''};
+// 먹기 전 확인한 결과는 기록 안 하고 따로 보관 → 먹은 뒤 '✅ 먹었어요' 한 번 (앱 껐다 켜도 남음)
+const pendSave=()=>{try{fPh.res?localStorage.setItem('hk_pend',JSON.stringify({mode:fPh.mode,res:fPh.res,memo:fPh.memo,th:fPh.th||'',at:fPh.at||Date.now()})):localStorage.removeItem('hk_pend');}catch(e){}};
+const thumbA=d=>new Promise(ok=>{const im=new Image();im.onload=()=>{const r=128/Math.max(im.width,im.height),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',0.7));};im.onerror=()=>ok('');im.src=d;});
+try{const p=JSON.parse(localStorage.getItem('hk_pend')||'null');if(p&&Date.now()-p.at<18*3600e3)Object.assign(fPh,{mode:p.mode,res:p.res,memo:p.memo||'',th:p.th,at:p.at});else localStorage.removeItem('hk_pend');}catch(e){}
 const r1=v=>Math.round((+v||0)*10)/10;
 function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file);const im=new Image();
   im.onload=()=>{const M=1280,r=Math.min(1,M/Math.max(im.width,im.height));const c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.82));};
@@ -889,7 +893,7 @@ async function runPhoto(){
     fPh.mode=r.type==='menu'||(!r.items&&r.good)?'menu':'eat';
     if(fPh.mode==='eat'){r.items=(r.items||[]).map(fix);if(!r.items.length)throw new Error('음식을 못 찾았어요');}
     else{r.good=(r.good||[]).map(fix);r.bad=(r.bad||[]).map(fix);}
-    fPh.res=r;
+    fPh.res=r;fPh.at=Date.now();fPh.th=fPh.imgs[0]?await thumbA(fPh.imgs[0]):'';pendSave();
   }catch(e){fPh.err='❌ '+e.message;}
   fPh.busy=false;renderFood();
 }
@@ -901,7 +905,11 @@ function photoCard(meal){
     out=`<div style="margin-top:10px">${R.items.map((x,i)=>`<div class="fitem"><button class="sm ${x.on?'done':''}" data-a="phTog" data-i="${i}">${x.on?'✓':'　'}</button><span class="n">${esc(x.n)}<br><small>${x.k}kcal · 단 ${x.p} · 탄 ${x.c} · 지 ${x.f}</small></span></div>`).join('')}
      <div class="mut" style="margin:6px 0">🤖 ${esc(R.note||'')}</div>
      <b>합계 ${Math.round(t.k)}kcal · 단백질 ${Math.round(t.p)}g · 탄수 ${Math.round(t.c)}g · 지방 ${Math.round(t.f)}g</b>
-     <button class="big go" data-a="phSave">✅ ${meal}에 기록 (${on.length}개)</button></div>`;
+     ${(()=>{const T=targets(),s=foodSum(today()),a=s.k+t.k,L=[['칼로리',a,T.kcal,'kcal'],['단백질',s.p+t.p,T.p,'g'],['탄수',s.c+t.c,T.c,'g']];
+       return `<div style="background:var(--soft);border-radius:12px;padding:10px;margin-top:8px"><b>이거 먹으면 오늘</b>${L.map(([n,v,g,u])=>`<div class="row" style="margin-top:4px"><span>${n}</span><span class="sp"></span><b style="color:${n!=='단백질'&&v>g*1.05?'#dc2626':'inherit'}">${Math.round(v)}</b>/${g}${u} (${Math.round(100*v/g)}%)</div>`).join('')}
+       <div class="mut" style="margin-top:4px">${a>T.kcal*1.05?'⚠️ 목표를 '+Math.round(a-T.kcal)+'kcal 넘어요 — 밥·면을 조금 남기면 좋아요':'남는 칼로리 '+Math.round(T.kcal-a)+'kcal'}</div></div>`;})()}
+     <div class="mut" style="margin-top:8px;text-align:center">아직 기록 안 됐어요 · 먹은 뒤에 눌러요 (앱 꺼도 남아 있어요)</div>
+     <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px"><button class="big go" data-a="phSave">✅ 먹었어요 · ${meal}에 기록</button><button class="big" data-a="phClear">✕ 안 먹음</button></div></div>`;
   }else if(R){
     out=`<div style="margin-top:10px">${R.good.map((x,i)=>`<div class="fitem rec"><span class="n">👍 <b>${esc(x.n)}</b> <small>${x.k}kcal · 단 ${x.p} · 탄 ${x.c}</small><br><small>${esc(x.why)}</small></span><button class="sm" data-a="phPick" data-i="${i}">먹음→기록</button></div>`).join('')}
      ${R.bad.map(x=>`<div class="fitem nrec"><span class="n">👎 <b>${esc(x.n)}</b> <small>${x.k}kcal · 단 ${x.p} · 탄 ${x.c}</small><br><small>${esc(x.why)}</small></span></div>`).join('')}
@@ -912,7 +920,7 @@ function photoCard(meal){
    <div class="mut" style="margin:6px 0">음식 사진·포장지·주문내역 → 계산해서 기록<br>배달앱 <b>메뉴판</b> 캡쳐 → 👍 먹을 것 / 👎 피할 것 골라줘요</div>
    ${gkey()?'':'<div class="card badbox" style="margin:8px 0"><b>🔑 처음 한 번: 제미나이 열쇠 넣기</b>'+keyCard()+'</div>'}
    <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label style="display:block"><span class="big" style="display:block;text-align:center;background:var(--soft);border-radius:12px">📷 바로 찍기</span><input type="file" id="phCam" accept="image/*" capture="environment" hidden></label><label style="display:block"><span class="big" style="display:block;text-align:center;background:var(--soft);border-radius:12px">🖼 앨범에서</span><input type="file" id="phFile" accept="image/*" multiple hidden></label></div>${P.imgs.length?'<div class="mut" style="text-align:center;margin-top:4px">사진 '+P.imgs.length+'장 넣음 (최대 4장)</div>':''}
-   ${P.imgs.length?`<div class="row" style="margin-top:8px">${P.imgs.map(d=>`<img src="${d}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join('')}<button class="sm" data-a="phClear">✕ 사진 지우기</button></div>`:''}
+   ${P.imgs.length?`<div class="row" style="margin-top:8px">${P.imgs.map(d=>`<img src="${d}" style="width:64px;height:64px;object-fit:cover;border-radius:8px">`).join('')}<button class="sm" data-a="phClear">✕ 사진 지우기</button></div>`:P.th&&R?`<div class="row" style="margin-top:8px"><img src="${P.th}" style="width:64px;height:64px;object-fit:cover;border-radius:8px"><span class="mut">${new Date(P.at).getHours()}:${String(new Date(P.at).getMinutes()).padStart(2,'0')}에 확인한 것</span></div>`:''}
    <input class="tx" id="phMemo" style="margin-top:8px" placeholder="메모: 사진 없이 '제육 정식, 밥 반' 처럼 적어도 돼요" value="${esc(P.memo)}">
    <button class="big ${P.busy?'':'go'}" data-a="phRun" ${P.busy?'disabled':''}>${P.busy?'⏳ 분석 중… (보통 5~15초)':'🔍 분석하기'}</button>
    ${P.err?`<div style="color:#dc2626;margin-top:6px">${esc(P.err)}</div>`:''}${out}</div>`;
@@ -1004,12 +1012,12 @@ document.addEventListener('click',e=>{
    case 'fmeal':fMeal=v;fPh.memo=($('#phMemo')||{}).value||'';renderFood();break;
    case 'fmore':fPh.memo=($('#phMemo')||{}).value||'';fOpen[v]=!fOpen[v];renderFood();break;
    case 'phMode':fPh.memo=($('#phMemo')||{}).value||'';fPh.mode=v;fPh.res=null;fPh.err='';renderFood();break;
-   case 'phClear':fPh.imgs=[];fPh.res=null;fPh.err='';renderFood();break;
+   case 'phClear':fPh.imgs=[];fPh.res=null;fPh.err='';fPh.th='';pendSave();renderFood();break;
    case 'phRun':if(!fPh.busy)runPhoto();break;
-   case 'phTog':fPh.res.items[+b.dataset.i].on=!fPh.res.items[+b.dataset.i].on;renderFood();break;
+   case 'phTog':fPh.res.items[+b.dataset.i].on=!fPh.res.items[+b.dataset.i].on;pendSave();renderFood();break;
    case 'phSave':{const dd=day(today());dd.food=dd.food||[];const m=fMeal||mealNow();
      for(const x of fPh.res.items.filter(x=>x.on))dd.food.push({m,n:x.n,k:x.k,p:x.p,c:x.c,f:x.f,q:1,src:'ai',at:Date.now()});
-     save();fPh={mode:'eat',imgs:[],busy:false,res:null,err:'',memo:''};renderFood();window.scrollTo(0,0);break;}
+     save();fPh={mode:'eat',imgs:[],busy:false,res:null,err:'',memo:''};pendSave();renderFood();window.scrollTo(0,0);break;}
    case 'phPick':{const x=fPh.res.good[+b.dataset.i];const dd=day(today());dd.food=dd.food||[];
      dd.food.push({m:fMeal||mealNow(),n:x.n,k:x.k,p:x.p,c:x.c,f:x.f,q:1,src:'ai',at:Date.now()});save();b.textContent='✓ 기록함';b.disabled=true;break;}
    case 'gkSave':{const v2=($('#gkIn').value||'').trim();if(v2.length<20){alert('열쇠가 너무 짧아요. 통째로 붙여넣어 주세요');break;}try{localStorage.setItem('hk_gkey',v2);}catch(e){}renderFood();break;}
@@ -1050,7 +1058,7 @@ document.addEventListener('change',e=>{
   }
   if((t.id==='phFile'||t.id==='phCam')&&t.files.length){
     fPh.memo=($('#phMemo')||{}).value||'';
-    Promise.all([...t.files].slice(0,4).map(shrink)).then(a=>{fPh.imgs=fPh.imgs.concat(a).slice(-4);fPh.res=null;fPh.err='';renderFood();})
+    Promise.all([...t.files].slice(0,4).map(shrink)).then(a=>{fPh.imgs=fPh.imgs.concat(a).slice(-4);fPh.res=null;fPh.err='';pendSave();renderFood();})
       .catch(err=>{fPh.err='❌ '+err.message;renderFood();});
   }
   if(t.id==='impFile'&&t.files[0]){
