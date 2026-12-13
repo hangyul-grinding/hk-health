@@ -713,13 +713,43 @@ const ENERGY=[110,0,28,0]; // 에너지드링크 1캔 대략 (기록 탭 숫자�
 const MEALS=['아침','점심','저녁','간식'];
 const fset=()=>S.food||(S.food={goal:'keep',pkg:1.6,my:[],imp:[]});
 function weightNow(){for(let i=0;i<60;i++){const w=getDay(addDays(today(),-i)).weight;if(w)return +w;}return 81;}
+const PACE={slow:[300,'천천히'],mid:[500,'보통'],fast:[750,'빠르게']}; // 하루 덜 먹는 kcal (7,700kcal ≈ 지방 1kg)
+const bmrOf=w=>10*w+6.25*174-5*34+5;          // 174cm, 34세 남 (Mifflin 식)
+const keepKcal=w=>Math.round(bmrOf(w)*1.6/50)*50; // 하루 12시간 서서 하는 육체노동 (보수적으로 1.6)
 function targets(){
-  const F=fset(),w=weightNow();
-  const bmr=10*w+6.25*174-5*34+5;             // 174cm, 34세 남 (Mifflin 식)
-  let kcal=Math.round(bmr*1.6/50)*50;          // 하루 12시간 서서 하는 육체노동 (보수적으로 1.6)
-  kcal+=F.goal==='cut'?-400:F.goal==='bulk'?300:0;
-  const p=Math.round(w*F.pkg),f=Math.round(kcal*0.28/9),c=Math.max(100,Math.round((kcal-p*4-f*9)/4));
-  return {kcal,p,c,f,w};
+  const F=fset(),w=weightNow(),gw=F.goalW||75,pace=PACE[F.pace||'mid'];
+  const reached=F.goal==='cut'&&w<=gw;           // 목표 닿으면 저절로 유지 칼로리
+  const mode=reached?'keep':F.goal;
+  let kcal=keepKcal(w);
+  if(mode==='cut')kcal=Math.max(kcal-pace[0],Math.round(bmrOf(w)/50)*50); // 기초대사량 밑으로는 안 내림
+  if(mode==='bulk')kcal+=300;
+  const pk=mode==='cut'?Math.max(F.pkg,1.8):F.pkg; // 빼는 동안은 근육 지키려 단백질 조금 더
+  const p=Math.round(w*pk),f=Math.round(kcal*0.28/9),c=Math.max(100,Math.round((kcal-p*4-f*9)/4));
+  return {kcal,p,c,f,w,mode,reached,gw,keepGoal:keepKcal(gw),cut:pace[0]};
+}
+function dietCard(){
+  const F=fset(),T=targets(),cut=F.goal==='cut';
+  const btn=[['keep','⚖ 유지'],['cut','🔥 다이어트'],['bulk','💪 증량']].map(([v,n])=>`<button class="sm ${F.goal===v?'sel':''}" data-a="fgoal" data-v="${v}">${n}</button>`).join('');
+  let body='';
+  if(cut){
+    const sw=Math.max(F.startW||T.w,T.w),gw=T.gw,left=Math.max(0,Math.round((T.w-gw)*10)/10);
+    const pct=sw>gw?Math.min(100,Math.round(100*(sw-T.w)/(sw-gw))):100;
+    const wk=left>0?Math.ceil(left*7700/T.cut/7):0;
+    const end=new Date(Date.now()+wk*7*864e5),endT=(end.getMonth()+1)+'월 '+end.getDate()+'일쯤';
+    body=T.reached?`<div class="clear" style="margin-top:10px">🎉 목표 ${gw}kg 도달! 이제 <b>유지 ${T.kcal}kcal</b>로 먹어요</div>`:`
+     <div class="row" style="margin-top:10px"><span>시작 ${sw}kg</span><span class="sp"></span><b>지금 ${T.w}kg</b><span class="sp"></span><span>목표 ${gw}kg</span></div>
+     <div class="prog" style="height:12px;margin-top:4px"><i style="width:${pct}%;background:var(--red)"></i></div>
+     <div class="mut" style="margin-top:4px">${left}kg 남음 · 이대로면 약 ${wk}주 (${endT})</div>`;
+    body+=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;text-align:center">
+      <div style="background:var(--soft);border-radius:12px;padding:10px"><div class="mut">${T.reached?'지금':'빼는 동안'}</div><b style="font-size:26px;color:var(--red)">${T.kcal}</b><div class="mut">kcal / 하루</div></div>
+      <div style="background:var(--soft);border-radius:12px;padding:10px"><div class="mut">${gw}kg 된 뒤 유지</div><b style="font-size:26px">${T.keepGoal}</b><div class="mut">kcal / 하루</div></div></div>
+     ${T.reached?`<div class="row" style="margin-top:8px"><button class="sm" data-a="fgoalW">🎯 새 목표 정하기</button><button class="sm" data-a="fwt">⚖ 오늘 몸무게 넣기</button></div>`:`<div class="grid g3" style="margin-top:10px">${Object.entries(PACE).map(([v,[k,n]])=>`<button class="sm ${(F.pace||'mid')===v?'sel':''}" data-a="fpace" data-v="${v}">${n} −${k}<br><small>주 ${Math.round(k*70/7700)/10}kg</small></button>`).join('')}</div>
+     <div class="row" style="margin-top:8px"><button class="sm" data-a="fgoalW">🎯 목표 ${gw}kg 바꾸기</button><button class="sm" data-a="fwt">⚖ 오늘 몸무게 넣기</button></div>
+     <div class="mut" style="margin-top:6px">몸무게를 넣으면 칼로리가 저절로 다시 계산돼요. 목표에 닿으면 유지 칼로리로 바뀌어요. 단백질은 빼는 동안 ${T.p}g (근육 지키기).</div>`}`;
+  }else{
+    body=`<div class="row" style="margin-top:8px"><span class="mut">${T.mode==='bulk'?'증량':'유지'} 하루 <b>${T.kcal}kcal</b> · 지금 ${T.w}kg</span><span class="sp"></span><button class="sm" data-a="fwt">⚖ 몸무게</button></div>`;
+  }
+  return `<div class="card"><h2>🎯 목표</h2><div class="grid g3">${btn}</div>${body}</div>`;
 }
 function mealNow(){const d=new Date(),h=d.getHours()+d.getMinutes()/60;if(h>=5&&h<10.5)return '아침';if(h>=10.5&&h<16)return '점심';if(h>=17.5||h<2)return '저녁';return '간식';}
 function foodSum(k){
@@ -772,10 +802,11 @@ function renderFood(){
   }).join('')+(d.energy?`<div class="fitem"><span class="n">⚡ 에너지드링크 ${d.energy}캔 <small>(기록 탭 숫자)</small></span></div>`:'');
   const more=(id,title,body)=>`<div class="card fold"><button class="foldh" data-a="fmore" data-v="${id}">${title}<span class="sp"></span>${fOpen[id]?'▲':'▼'}</button>${fOpen[id]?'<div style="margin-top:8px">'+body+'</div>':''}</div>`;
   $('#foodBody').innerHTML=`
-  <div class="card"><h2>🍚 오늘 먹은 양 <small>(${({keep:'유지',cut:'감량',bulk:'증량'})[F.goal]} · ${T.w}kg)</small></h2>
+  <div class="card"><h2>🍚 오늘 먹은 양 <small>(${T.reached?'목표 도달 · 유지':({keep:'유지',cut:'다이어트',bulk:'증량'})[T.mode]} · ${T.w}kg)</small></h2>
    ${bar('칼로리',s.k,T.kcal,'kcal')}${bar('단백질',s.p,T.p,'g','#22c55e')}${bar('탄수화물',s.c,T.c,'g')}${bar('지방',s.f,T.f,'g')}
    <div class="adv" style="margin-top:10px">${foodAdvice(k).map(([i,t])=>`<div>${i} ${t}</div>`).join('')}</div></div>
   ${photoCard(meal)}
+  ${dietCard()}
   <div class="card"><h2>📋 오늘 기록 (${s.n}개)</h2>${items||'<span class="mut">아직 없음</span>'}</div>
   ${more('btn','➕ 버튼으로 빨리 넣기',`
    <div class="chips">${[...Object.keys(FOODS),'내 음식'].map(c=>`<button class="sm ${c===fCat?'sel':''}" data-a="fcat" data-v="${c}">${c}</button>`).join('')}</div>
@@ -788,9 +819,7 @@ function renderFood(){
    <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:6px"><input class="tx" id="fK" type="number" inputmode="numeric" placeholder="kcal"><input class="tx" id="fP" type="number" inputmode="decimal" placeholder="단백질"><input class="tx" id="fC" type="number" inputmode="decimal" placeholder="탄수"><input class="tx" id="fF" type="number" inputmode="decimal" placeholder="지방"></div>
    <div class="row" style="margin-top:6px"><button class="sm go" data-a="fcustom" data-v="0">넣기</button><button class="sm" data-a="fcustom" data-v="1">넣기 + 내 음식 저장</button></div>
    <div class="mut" style="margin-top:4px">'내 음식 저장'하면 ➕ 버튼에 생겨요.</div>
-   <h3 style="margin-top:16px">🎯 목표</h3>
-   <div class="grid g3">${[['keep','유지'],['cut','감량 −400'],['bulk','증량 +300']].map(([v,n])=>`<button class="sm ${F.goal===v?'sel':''}" data-a="fgoal" data-v="${v}">${n}</button>`).join('')}</div>
-   <div class="mut" style="margin-top:6px">하루 ${T.kcal}kcal · 단백질 ${T.p}g (체중 1kg당 ${F.pkg}g). 체중은 기록 탭 최근 값. 음식 숫자는 대략값.</div>
+   <div class="mut" style="margin-top:12px">하루 ${T.kcal}kcal · 단백질 ${T.p}g. 체중은 최근 기록 값. 음식 숫자는 대략값.</div>
    ${gkey()?'<h3 style="margin-top:16px">🔑 제미나이 열쇠</h3>'+keyCard():''}`)}`;
 }
 /* ───── 사진 자동 계산 (제미나이, 열쇠는 이 폰에만) ───── */
@@ -990,7 +1019,10 @@ document.addEventListener('click',e=>{
    case 'fq':{const x=day(today()).food[+b.dataset.i];const Q=[0.5,1,1.5,2];x.q=Q[(Q.indexOf(x.q||1)+1)%Q.length];save();renderFood();break;}
    case 'fdel':day(today()).food.splice(+b.dataset.i,1);save();renderFood();break;
    case 'fmydel':fset().my.splice(+b.dataset.i,1);save();renderFood();break;
-   case 'fgoal':fset().goal=v;save();renderFood();break;
+   case 'fgoal':{const F=fset();if(v==='cut'&&F.goal!=='cut'){F.startW=weightNow();if(!F.goalW)F.goalW=75;}F.goal=v;save();renderFood();break;}
+   case 'fpace':fset().pace=v;save();renderFood();break;
+   case 'fgoalW':{const n=parseFloat(prompt('목표 몸무게 (kg)',fset().goalW||75)||'');if(n>40&&n<200){fset().goalW=Math.round(n*10)/10;save();renderFood();}break;}
+   case 'fwt':{const n=parseFloat(prompt('오늘 몸무게 (kg)',weightNow())||'');if(n>40&&n<200){const d=day(today());d.weight=Math.round(n*10)/10;const F=fset();if(F.goal==='cut'&&(!F.startW||d.weight>F.startW))F.startW=d.weight;save();renderFood();}break;}
    case 'fcustom':{const n=$('#fN').value.trim();if(!n){alert('음식 이름을 넣어 주세요');break;}const x=[n,+$('#fK').value||0,+$('#fP').value||0,+$('#fC').value||0,+$('#fF').value||0];
      const dd=day(today());dd.food=dd.food||[];dd.food.push({m:fMeal||mealNow(),n:x[0],k:x[1],p:x[2],c:x[3],f:x[4],q:1,at:Date.now()});if(v==='1')fset().my.push(x);save();renderFood();break;}
    case 'fimp':{const r=importCodes($('#fImp').value);save();renderFood();alert(r.n?`${r.n}개 넣었어요${r.dup?' (이미 넣은 코드 '+r.dup+'개는 건너뜀)':''}`:(r.dup?'이미 넣은 코드예요':'코드를 못 찾았어요. \'HK식단 {\'부터 \'}\'까지 통째로 붙여넣어 주세요'));break;}
