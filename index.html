@@ -837,13 +837,19 @@ function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(f
 async function gemini(prompt,imgs){
   const body={contents:[{role:'user',parts:[...imgs.map(d=>({inline_data:{mime_type:'image/jpeg',data:d.split(',')[1]}})),{text:prompt}]}],
     generationConfig:{responseMimeType:'application/json',temperature:0.2,thinkingConfig:{thinkingLevel:'low'}}}; // 12/11: 생각을 짧게 → 메뉴판 110초 → 3초
-  let last=null;
+  let last=null,net=0,hid=false;
+  const onVis=()=>{if(document.hidden)hid=true;};document.addEventListener('visibilitychange',onVis);
+  try{
   for(const m of GM_ORDER){
     let r,j;
     for(let t=0;t<2;t++){
       const ac=new AbortController(),to=setTimeout(()=>ac.abort(),60000);
       try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':gkey()},body:JSON.stringify(body)});j=await r.json();}
-      catch(e){clearTimeout(to);if(e.name==='AbortError'){r={ok:false,status:504};j={error:{message:'60초 넘게 답이 없어요'}};break;}throw new Error('인터넷 연결을 확인해 주세요');}
+      catch(e){clearTimeout(to);if(e.name==='AbortError'){r={ok:false,status:504};j={error:{message:'60초 넘게 답이 없어요'}};break;}
+        // 12/15: 화면 꺼짐·앱 전환·전파 잠깐 끊김 → 기다렸다 저절로 다시 (3번까지)
+        if(++net<=3){if(document.hidden)await new Promise(ok=>{const f=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',f);ok();}};document.addEventListener('visibilitychange',f);});
+          await new Promise(ok=>setTimeout(ok,1500*net));t--;continue;}
+        throw new Error(hid?'분석 중에 화면이 꺼지거나 다른 앱으로 가서 끊겼어요 — 다시 눌러 주세요 (끝날 때까지 화면 켜 두기)':'인터넷이 잠깐 끊겼어요 (와이파이·데이터 확인) — 다시 눌러 주세요');}
       clearTimeout(to);
       if(r.status===400&&/thinking/i.test((j.error&&j.error.message)||'')&&body.generationConfig.thinkingConfig){delete body.generationConfig.thinkingConfig;continue;} // 옛 모델은 이 설정 모름 → 빼고 다시
       break;
@@ -854,6 +860,7 @@ async function gemini(prompt,imgs){
     try{return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));}catch(e){last=new Error('답을 못 읽었어요');}
   }
   throw last||new Error('제미나이가 바빠요. 잠시 뒤 다시');
+  }finally{document.removeEventListener('visibilitychange',onVis);}
 }
 function promptEat(memo){return `너는 한국 음식 영양 계산 도우미야. 사진이 없으면 사용자 메모(먹은 음식·양)만 보고 계산해. 사진은 사용자가 먹은 음식, 포장지(영양성분표), 또는 배달 주문 내역 캡쳐야.
 보이는 음식마다 사용자가 먹은 양 기준으로 칼로리(kcal), 단백질·탄수화물·지방(g)을 추정해.
